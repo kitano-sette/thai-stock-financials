@@ -461,6 +461,10 @@ def upsert_supabase(rows):
         "Content-Type": "application/json",
         "Prefer": "resolution=merge-duplicates,return=minimal",
     }
+    # PostgREST บังคับให้ทุกแถวใน bulk upsert มี key ชุดเดียวกัน (ไม่งั้นได้ error PGRST102)
+    # แถวรายปีล่าสุดมี field risk_* เพิ่มจากแถวอื่น จึงต้องเติม None ให้แถวที่เหลือ
+    all_keys = set().union(*(r.keys() for r in rows))
+    rows = [{k: r.get(k) for k in all_keys} for r in rows]
     resp = requests.post(url, json=rows, headers=headers, timeout=30)
     if resp.status_code >= 300:
         raise RuntimeError(f"Supabase upsert failed [{resp.status_code}]: {resp.text}")
@@ -528,6 +532,8 @@ def run_all(seed_list=None):
         fail += 0 if success else 1
         time.sleep(1.2)  # หน่วงเวลาเล็กน้อยเพื่อไม่ให้ยิง Yahoo ถี่เกินไป
     print(f"เสร็จสิ้น: สำเร็จ {ok} ตัว / ล้มเหลว {fail} ตัว")
+    if ok == 0:
+        sys.exit(1)  # ล้มเหลวทุกตัว ให้ GitHub Actions ขึ้นสีแดง
 
 
 if __name__ == "__main__":
